@@ -1,5 +1,29 @@
 #[cfg(windows)]
+fn history_scheme(config: &tauri::Config) -> String {
+  format!(
+    "universaloverlay-{}-history",
+    config.identifier.replace('.', "-")
+  )
+}
+
+#[cfg(windows)]
+fn history_url(config: &tauri::Config) -> String {
+  format!("{}://history", history_scheme(config))
+}
+
+pub fn is_history_launch(app: &tauri::AppHandle, argument: &str) -> bool {
+  #[cfg(windows)]
+  return argument.strip_suffix('/').unwrap_or(argument) == history_url(app.config());
+  #[cfg(not(windows))]
+  {
+    let _ = (app, argument);
+    false
+  }
+}
+
+#[cfg(windows)]
 async fn windows_sender(app: &tauri::AppHandle) -> Result<&'static String, String> {
+  use std::ffi::OsString;
   use tauri::Manager;
   use tokio::sync::OnceCell;
   use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -26,6 +50,22 @@ async fn windows_sender(app: &tauri::AppHandle) -> Result<&'static String, Strin
         .map_err(|error| error.to_string())?;
 
       let user = RegKey::predef(HKEY_CURRENT_USER);
+      let (protocol, _) = user
+        .create_subkey(format!(r"Software\Classes\{}", history_scheme(config)))
+        .map_err(|error| error.to_string())?;
+      let (open, _) = protocol
+        .create_subkey(r"shell\open\command")
+        .map_err(|error| error.to_string())?;
+      let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+      let mut command = OsString::from("\"");
+      command.push(exe);
+      command.push("\" \"%1\"");
+      open
+        .set_value("", &command)
+        .and_then(|_| protocol.set_value("", &format!("URL:{name} History")))
+        .and_then(|_| protocol.set_value("URL Protocol", &""))
+        .map_err(|error| error.to_string())?;
+
       let (sender, _) = user
         .create_subkey(format!(r"Software\Classes\AppUserModelId\{app_id}"))
         .map_err(|error| error.to_string())?;
@@ -36,6 +76,46 @@ async fn windows_sender(app: &tauri::AppHandle) -> Result<&'static String, Strin
       Ok(app_id)
     })
     .await
+}
+
+#[cfg(windows)]
+fn show_windows_toast(
+  app_id: &str,
+  launch: &str,
+  title: &str,
+  body: &str,
+  avatar: Option<&tauri::Url>,
+) -> windows::core::Result<()> {
+  use windows::{
+    core::{h, HSTRING},
+    Data::Xml::Dom::XmlDocument,
+    UI::Notifications::{ToastNotification, ToastNotificationManager},
+  };
+
+  let xml = XmlDocument::new()?;
+  xml.LoadXml(h!(
+    r#"<toast activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual></toast>"#
+  ))?;
+  xml
+    .DocumentElement()?
+    .SetAttribute(h!("launch"), &HSTRING::from(launch))?;
+  let lines = xml.GetElementsByTagName(h!("text"))?;
+  for (index, text) in [(0, title), (1, body)] {
+    let node = xml.CreateTextNode(&HSTRING::from(text))?;
+    lines.Item(index)?.AppendChild(&node)?;
+  }
+  if let Some(avatar) = avatar {
+    let image = xml.CreateElement(h!("image"))?;
+    image.SetAttribute(h!("placement"), h!("appLogoOverride"))?;
+    image.SetAttribute(h!("hint-crop"), h!("circle"))?;
+    image.SetAttribute(h!("src"), &HSTRING::from(avatar.as_str()))?;
+    xml
+      .GetElementsByTagName(h!("binding"))?
+      .Item(0)?
+      .AppendChild(&image)?;
+  }
+  let notification = ToastNotification::CreateToastNotification(&xml)?;
+  ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&notification)
 }
 
 #[tauri::command]
@@ -52,7 +132,6 @@ pub async fn show_voice_notification(
     use std::time::Duration;
     use tauri::Manager;
     use tauri_plugin_http::reqwest::Client;
-    use tauri_winrt_notification::{IconCrop, Toast};
 
     let default_avatar = match discriminator
       .as_deref()
@@ -107,11 +186,15 @@ pub async fn show_voice_notification(
     .await;
 
     let app_id = windows_sender(&app).await?;
-    let mut toast = Toast::new(app_id).title(&title).text1(&body);
-    if let Some(path) = image {
-      toast = toast.icon(&path, IconCrop::Circular, "");
-    }
-    toast.show().map_err(|error| error.to_string())
+    let avatar = image.and_then(|path| tauri::Url::from_file_path(path).ok());
+    show_windows_toast(
+      app_id,
+      &history_url(app.config()),
+      &title,
+      &body,
+      avatar.as_ref(),
+    )
+    .map_err(|error| error.to_string())
   }
   #[cfg(not(windows))]
   {

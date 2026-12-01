@@ -19,7 +19,7 @@ export const MainView = () => {
         <h1 className="text-xl font-semibold">{t(discordReady ? "Authorize in Discord" : "Connect to Discord")}</h1>
         {discordReady ? (
           <ol className="list-decimal space-y-2 pl-5 text-left">
-            <li>{t("Open the authorization prompt in Discord.")}</li>
+            <li>{t("Open the authorization prompt in Discord. Discord lists the connection provider as Overlayed.")}</li>
             <li>{t('Select "Authorize" in Discord.')}</li>
             <li>{t("Join a voice channel.")}</li>
           </ol>

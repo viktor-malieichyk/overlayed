@@ -115,17 +115,40 @@ fn main() {
     .plugin(tauri_plugin_opener::init())
     .plugin(log_plugin_builder.build());
 
-  #[cfg(not(debug_assertions))]
+  #[cfg(any(windows, not(debug_assertions)))]
   {
-    app = app.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-      if let Some(settings) = app.get_webview_window(SETTINGS_WINDOW_NAME) {
-        for result in [settings.show(), settings.unminimize(), settings.set_focus()] {
-          if let Err(error) = result {
-            log::warn!("Could not bring settings forward after a second launch: {error}");
-          }
-        }
+    app = app.plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+      let history = arguments
+        .iter()
+        .skip(1)
+        .any(|argument| voice_notification::is_history_launch(app, argument));
+      if let Err(error) = commands::show_settings(app, history) {
+        log::warn!("Could not bring settings forward after a second launch: {error}");
       }
     }));
+  }
+
+  #[cfg(windows)]
+  {
+    let handled = AtomicBool::new(false);
+    app = app.on_page_load(move |webview, payload| {
+      if webview.label() != SETTINGS_WINDOW_NAME
+        || payload.event() != tauri::webview::PageLoadEvent::Finished
+        || handled.swap(true, std::sync::atomic::Ordering::Relaxed)
+      {
+        return;
+      }
+      let app = webview.app_handle();
+      if std::env::args_os().skip(1).any(|argument| {
+        argument
+          .to_str()
+          .is_some_and(|argument| voice_notification::is_history_launch(app, argument))
+      }) {
+        if let Err(error) = commands::show_settings(app, true) {
+          log::warn!("Could not open history after notification launch: {error}");
+        }
+      }
+    });
   }
 
   #[cfg(desktop)]

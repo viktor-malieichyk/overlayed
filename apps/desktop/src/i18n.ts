@@ -24,7 +24,8 @@ const ukrainian: Record<string, string> = {
   "Show or hide the overlay": "Показати або приховати оверлей",
   "Toggle speakers-only mode": "Перемкнути режим показу лише тих, хто говорить",
   "Authorize in Discord": "Авторизуватися в Discord",
-  "Open the authorization prompt in Discord.": "Відкрийте вікно авторизації в Discord.",
+  "Open the authorization prompt in Discord. Discord lists the connection provider as Overlayed.":
+    "Відкрийте вікно авторизації в Discord. Discord показує назву постачальника підключення як Overlayed.",
   "Select \"Authorize\" in Discord.": "Виберіть «Авторизувати» в Discord.",
   "Join a voice channel.": "Приєднайтеся до голосового каналу.",
   "Try again": "Спробувати ще раз",

@@ -127,12 +127,43 @@ impl Tray {
 
   pub fn update_tray(app_handle: &AppHandle) -> Result<()> {
     let menu = Tray::create_tray_menu(app_handle)?;
-    let _ = TrayIconBuilder::with_id(OVERLAYED)
+    let builder = TrayIconBuilder::with_id(OVERLAYED)
       .tooltip(app_handle.package_info().name.clone())
       .icon_as_template(false)
       .menu(&menu)
-      .on_menu_event(Self::handle_menu_events)
-      .build(app_handle)?;
+      .on_menu_event(Self::handle_menu_events);
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = {
+      use tauri::tray::{MouseButton, TrayIconEvent};
+      #[cfg(target_os = "macos")]
+      let last_click = Mutex::new(None::<std::time::Instant>);
+
+      builder.show_menu_on_left_click(false).on_tray_icon_event(move |tray, event| {
+        let double_click = match event {
+          TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => true,
+          #[cfg(target_os = "macos")]
+          TrayIconEvent::Click { button: MouseButton::Left, button_state: tauri::tray::MouseButtonState::Up, .. } => {
+            let Ok(mut previous) = last_click.lock() else {
+              return;
+            };
+            if previous.is_some_and(|time| time.elapsed() <= std::time::Duration::from_millis(500)) {
+              *previous = None;
+              true
+            } else {
+              *previous = Some(std::time::Instant::now());
+              false
+            }
+          }
+          _ => false,
+        };
+        if double_click {
+          if let Err(error) = commands::show_settings(tray.app_handle(), true) {
+            log::warn!("Could not open history from the tray icon: {error}");
+          }
+        }
+      })
+    };
+    let _ = builder.build(app_handle)?;
     app_handle.manage(TrayMenu(Mutex::new(menu)));
     commands::update_tray_icon(app_handle, false);
     Ok(())
