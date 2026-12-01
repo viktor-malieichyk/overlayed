@@ -168,12 +168,7 @@ pub async fn preview_display(
         };
         set_preview_visible(&preview, false)?;
         preview.set_ignore_cursor_events(true)?;
-        let (position, size) = (*monitor.position(), *monitor.size());
-        #[cfg(target_os = "macos")]
-        let (position, size) = logical_geometry(position, size, monitor.scale_factor());
-        preview.set_position(position)?;
-        preview.set_size(size)?;
-        preview.set_position(position)?;
+        set_preview_bounds(&preview, &monitor)?;
         set_preview_visible(&preview, true)
       })();
       let _ = send.send(result);
@@ -183,6 +178,43 @@ pub async fn preview_display(
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())
+}
+
+fn set_preview_bounds(window: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
+  let (position, size) = (*monitor.position(), *monitor.size());
+  #[cfg(windows)]
+  {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+
+    let hwnd = window.hwnd()?;
+    // Move a small rectangle onto the destination first so the previous bounds
+    // cannot straddle displays and leave the window on the previous monitor's DPI.
+    for (width, height) in [(1, 1), (size.width as i32, size.height as i32)] {
+      let success = unsafe {
+        SetWindowPos(
+          hwnd.0 as _,
+          std::ptr::null_mut(),
+          position.x,
+          position.y,
+          width,
+          height,
+          SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+      };
+      if success == 0 {
+        return Err(std::io::Error::last_os_error().into());
+      }
+    }
+    Ok(())
+  }
+  #[cfg(not(windows))]
+  {
+    #[cfg(target_os = "macos")]
+    let (position, size) = logical_geometry(position, size, monitor.scale_factor());
+    window.set_position(position)?;
+    window.set_size(size)?;
+    window.set_position(position)
+  }
 }
 
 fn set_preview_visible(window: &WebviewWindow, visible: bool) -> tauri::Result<()> {

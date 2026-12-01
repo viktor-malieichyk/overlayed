@@ -1,56 +1,31 @@
 import { useTranslation } from "@/i18n";
+import type { useUpdate } from "@/hooks/use-update";
 import { Download } from "lucide-react";
-import { type Update } from "@tauri-apps/plugin-updater";
 import { Button } from "./ui/button";
-import { useRef, useState } from "react";
 
-export const Updater = ({ update }: { update: Update }) => {
+export const Updater = ({ version, status, checkAndInstall }: NonNullable<ReturnType<typeof useUpdate>>) => {
   const t = useTranslation();
-  const installing = useRef(false);
-  const [status, setStatus] = useState<"idle" | "downloading" | "installing" | "error">("idle");
-  const busy = status === "downloading" || status === "installing";
-
-  const installUpdate = async () => {
-    if (installing.current) return;
-    installing.current = true;
-    setStatus("downloading");
-    try {
-      await update.downloadAndInstall(
-        event => {
-          if (event.event === "Finished") setStatus("installing");
-        },
-        { timeout: 120000 }
-      );
-    } catch (error) {
-      console.error("Could not install update", error);
-      setStatus("error");
-    } finally {
-      installing.current = false;
-    }
+  const busy = status === "checking" || status === "downloading" || status === "installing";
+  const messages = {
+    idle: version ? `${t("Update available")} ${version}` : null,
+    checking: t("Checking for updates..."),
+    current: t("You're up to date."),
+    downloading: t("Downloading update..."),
+    installing: t("Installing update..."),
+    "check-error": t("Could not check for updates. Try again."),
+    "install-error": t("Could not install the update. Try again."),
   };
+  const failed = status === "check-error" || status === "install-error";
 
   return (
-    <div className="settings-card bg-zinc-800 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium">
-          {t("Update available")} {update.version}
-        </p>
-        <Button size="sm" disabled={busy} onClick={() => void installUpdate()}>
-          <Download size={16} aria-hidden="true" className="mr-2" />
-          {t(
-            status === "downloading"
-              ? "Downloading update..."
-              : status === "installing"
-                ? "Installing update..."
-                : "Update now"
-          )}
-        </Button>
-      </div>
-      {status === "error" && (
-        <p className="mt-2 text-sm text-red-400" role="alert">
-          {t("Could not install the update. Try again.")}
-        </p>
-      )}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={checkAndInstall}>
+        <Download size={16} aria-hidden="true" className="mr-2" />
+        {t("Check for updates")}
+      </Button>
+      <span className={failed ? "text-red-400" : "text-zinc-400"} role="status">
+        {messages[status]}
+      </span>
     </div>
   );
 };

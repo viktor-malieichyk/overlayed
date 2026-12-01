@@ -1,5 +1,7 @@
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
+import { Updater } from "@/components/updater";
+import type { useUpdate } from "@/hooks/use-update";
 import { FORK_REPOSITORY, FTUE_PIN_TRAY_TIP_KEY, UPSTREAM_REPOSITORY } from "@/constants";
 import { exit } from "@tauri-apps/plugin-process";
 import { uk } from "date-fns/locale";
@@ -183,7 +185,7 @@ export const AppInfo = () => {
   );
 };
 
-export const Account = () => {
+export const Account = ({ updater }: { updater: ReturnType<typeof useUpdate> }) => {
   const t = useTranslation();
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const [showQuitDialog, setShowQuitDialog] = useState(false);
@@ -347,6 +349,15 @@ export const Account = () => {
         </div>
         <Developer />
         <AppInfo />
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <a className="text-blue-400" target="_blank" rel="noreferrer" href={FORK_REPOSITORY}>
+            {t("UniversalOverlay on GitHub")}
+          </a>
+          <a className="text-blue-400" target="_blank" rel="noreferrer" href={UPSTREAM_REPOSITORY}>
+            {t("Original Overlayed project on GitHub")}
+          </a>
+        </div>
+        {updater && <Updater {...updater} />}
       </div>
     </div>
   );

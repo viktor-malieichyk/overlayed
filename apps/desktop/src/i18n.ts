@@ -139,9 +139,12 @@ const ukrainian: Record<string, string> = {
   "Open the Discord desktop app. UniversalOverlay will connect automatically.":
     "Відкрийте застосунок Discord. UniversalOverlay підключиться автоматично.",
   "Update available": "Доступне оновлення",
+  "Check for updates": "Перевірити наявність оновлень",
+  "Checking for updates...": "Перевірка наявності оновлень...",
+  "You're up to date.": "У вас найновіша версія.",
+  "Could not check for updates. Try again.": "Не вдалося перевірити наявність оновлень. Спробуйте ще раз.",
   "Downloading update...": "Завантаження оновлення...",
   "Installing update...": "Встановлення оновлення...",
-  "Update now": "Оновити зараз",
   "Could not install the update. Try again.": "Не вдалося встановити оновлення. Спробуйте ще раз.",
   Dismiss: "Закрити підказку",
   Settings: "Налаштування",

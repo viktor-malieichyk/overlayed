@@ -2,13 +2,12 @@ import { useTranslation } from "@/i18n";
 import Config from "@/config";
 import { useConfigValue } from "@/hooks/use-config-value";
 import { emit } from "@tauri-apps/api/event";
-import { Updater } from "@/components/updater";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Account } from "./account";
 import { JoinHistory } from "./join-history";
 import { useSearchParams } from "react-router-dom";
 import { usePlatformInfo } from "@/hooks/use-platform-info";
-import { FORK_REPOSITORY, UPSTREAM_REPOSITORY } from "@/constants";
+import { FORK_REPOSITORY } from "@/constants";
 import { useUpdate } from "@/hooks/use-update";
 import { Configuration } from "./configuration";
 import { Placement } from "./placement";
@@ -46,11 +45,6 @@ export const SettingsView = () => {
             </a>
           </div>
         )}
-        {update && (
-          <div hidden={currentTab !== "account"} className="px-4 pt-3">
-            <Updater update={update} />
-          </div>
-        )}
         <div className="min-h-0 flex-1 overflow-hidden text-sm">
           <TabsContent tabIndex={-1} value="account" className="settings-panel">
             <div className="settings-row mb-4">
@@ -72,7 +66,7 @@ export const SettingsView = () => {
                 </option>
               </select>
             </div>
-            <Account />
+            <Account updater={update} />
           </TabsContent>
           <TabsContent tabIndex={-1} value="configuration" className="settings-panel">
             <Configuration />
@@ -86,14 +80,6 @@ export const SettingsView = () => {
           <TabsContent tabIndex={-1} value="join-history" className="settings-panel settings-history-panel">
             <JoinHistory />
           </TabsContent>
-        </div>
-        <div className="flex min-h-10 w-full shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-zinc-800 px-4 py-2 text-sm">
-          <a className="text-blue-400" target="_blank" rel="noreferrer" href={FORK_REPOSITORY}>
-            {t("UniversalOverlay on GitHub")}
-          </a>
-          <a className="text-blue-400" target="_blank" rel="noreferrer" href={UPSTREAM_REPOSITORY}>
-            {t("Original Overlayed project on GitHub")}
-          </a>
         </div>
       </Tabs>
     </div>

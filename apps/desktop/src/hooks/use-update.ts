@@ -1,57 +1,101 @@
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const CHECK_INTERVAL = 60 * 60 * 1000;
 const MIN_CHECK_INTERVAL = 5 * 60 * 1000;
 
+type UpdateStatus = "idle" | "checking" | "current" | "downloading" | "installing" | "check-error" | "install-error";
+
 export const useUpdate = (enabled: boolean) => {
-  const [update, setUpdate] = useState<Update | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  const [status, setStatus] = useState<UpdateStatus>("idle");
+  const manualCheck = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
 
     let disposed = false;
-    let checking = false;
     let lastCheck = -Infinity;
     let available: Update | null = null;
+    let pending: Promise<Update | null> | null = null;
+    let updating = false;
 
     const closeUpdate = (candidate: Update | null) => {
       void candidate?.close().catch(error => console.warn("Could not close updater resource", error));
     };
 
-    const checkForUpdate = async () => {
-      if (disposed || checking || available || Date.now() - lastCheck < MIN_CHECK_INTERVAL) return;
-      checking = true;
+    const checkForUpdate = () => {
+      if (pending) return pending;
       lastCheck = Date.now();
-      try {
-        const result = await check({ timeout: 15000 });
-        if (disposed) {
-          closeUpdate(result);
-        } else {
+      pending = check({ timeout: 15000 })
+        .then(result => {
+          if (disposed) {
+            closeUpdate(result);
+            return null;
+          }
+          closeUpdate(available);
           available = result;
-          setUpdate(result);
+          setVersion(result?.version ?? null);
+          if (result && !updating) setStatus("idle");
+          return result;
+        })
+        .finally(() => {
+          pending = null;
+        });
+      return pending;
+    };
+
+    const backgroundCheck = () => {
+      if (disposed || pending || updating || available || Date.now() - lastCheck < MIN_CHECK_INTERVAL) return;
+      void checkForUpdate().catch(error => console.warn("Could not check for updates", error));
+    };
+
+    manualCheck.current = async () => {
+      if (disposed || updating) return;
+      updating = true;
+      setStatus("checking");
+      let installing = false;
+      try {
+        const update = await checkForUpdate();
+        if (disposed) return;
+        if (!update) {
+          setStatus("current");
+          return;
         }
+        installing = true;
+        setStatus("downloading");
+        await update.downloadAndInstall(
+          event => {
+            if (!disposed && event.event === "Finished") setStatus("installing");
+          },
+          { timeout: 120000 }
+        );
       } catch (error) {
-        if (!disposed) console.warn("Could not check for updates", error);
+        console.error(installing ? "Could not install update" : "Could not check for updates", error);
+        if (!disposed) setStatus(installing ? "install-error" : "check-error");
       } finally {
-        checking = false;
+        updating = false;
+        if (disposed) closeUpdate(available);
       }
     };
 
-    void checkForUpdate();
-    const interval = window.setInterval(checkForUpdate, CHECK_INTERVAL);
+    setStatus("idle");
+    setVersion(null);
+    backgroundCheck();
+    const interval = window.setInterval(backgroundCheck, CHECK_INTERVAL);
     const unlisten = getCurrentWebviewWindow().onFocusChanged(({ payload: focused }) => {
-      if (focused) void checkForUpdate();
+      if (focused) backgroundCheck();
     });
 
     return () => {
       disposed = true;
-      closeUpdate(available);
+      manualCheck.current = null;
+      if (!updating) closeUpdate(available);
       window.clearInterval(interval);
       void unlisten.then(remove => remove()).catch(error => console.warn("Could not remove updater listener", error));
     };
   }, [enabled]);
 
-  return enabled ? update : null;
+  return enabled ? { version, status, checkAndInstall: () => void manualCheck.current?.() } : null;
 };
